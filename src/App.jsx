@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import ReactCrop from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
 import './App.css';
+import { gptProfilesAPI, libraryImagesAPI } from './supabaseClient';
 
 const mockConversations = [
   { id: 1, title: "About Me", preview: "Tell me about yourself" },
@@ -1311,27 +1312,69 @@ export default function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(window.innerWidth <= 768);
   const [showProfileModal, setShowProfileModal] = useState(false);
   
-  // GPT profiles state with local storage
-  const [gptProfiles, setGptProfiles] = useState(() => {
-    const saved = localStorage.getItem('gptProfiles');
-    return saved ? JSON.parse(saved) : initialGPTProfiles;
-  });
+  // GPT profiles state with Supabase
+  const [gptProfiles, setGptProfiles] = useState([]);
+  const [isLoadingGPTs, setIsLoadingGPTs] = useState(true);
 
-  // Library images state with local storage
-  const [libraryImages, setLibraryImages] = useState(() => {
-    const saved = localStorage.getItem('libraryImages');
-    return saved ? JSON.parse(saved) : initialLibraryImages;
-  });
+  // Library images state with Supabase
+  const [libraryImages, setLibraryImages] = useState([]);
+  const [isLoadingImages, setIsLoadingImages] = useState(true);
 
-  // Save GPT profiles to localStorage whenever they change
+  // Load GPT profiles from Supabase on component mount
   useEffect(() => {
-    localStorage.setItem('gptProfiles', JSON.stringify(gptProfiles));
-  }, [gptProfiles]);
+    const loadGPTProfiles = async () => {
+      setIsLoadingGPTs(true);
+      try {
+        const profiles = await gptProfilesAPI.getAll();
+        if (profiles.length === 0) {
+          // If no profiles in database, add initial ones
+          for (const profile of initialGPTProfiles) {
+            await gptProfilesAPI.add(profile);
+          }
+          const newProfiles = await gptProfilesAPI.getAll();
+          setGptProfiles(newProfiles);
+        } else {
+          setGptProfiles(profiles);
+        }
+      } catch (error) {
+        console.error('Error loading GPT profiles:', error);
+        // Fallback to initial profiles if Supabase fails
+        setGptProfiles(initialGPTProfiles);
+      } finally {
+        setIsLoadingGPTs(false);
+      }
+    };
 
-  // Save library images to localStorage whenever they change
+    loadGPTProfiles();
+  }, []);
+
+  // Load library images from Supabase on component mount
   useEffect(() => {
-    localStorage.setItem('libraryImages', JSON.stringify(libraryImages));
-  }, [libraryImages]);
+    const loadLibraryImages = async () => {
+      setIsLoadingImages(true);
+      try {
+        const images = await libraryImagesAPI.getAll();
+        if (images.length === 0) {
+          // If no images in database, add initial ones
+          for (const image of initialLibraryImages) {
+            await libraryImagesAPI.add(image);
+          }
+          const newImages = await libraryImagesAPI.getAll();
+          setLibraryImages(newImages);
+        } else {
+          setLibraryImages(images);
+        }
+      } catch (error) {
+        console.error('Error loading library images:', error);
+        // Fallback to initial images if Supabase fails
+        setLibraryImages(initialLibraryImages);
+      } finally {
+        setIsLoadingImages(false);
+      }
+    };
+
+    loadLibraryImages();
+  }, []);
 
   // Check for admin route on page load
   useEffect(() => {
@@ -1384,26 +1427,56 @@ export default function App() {
     // You can add logic here to open a chat with the selected GPT
   };
 
-  const handleAddGPT = (newGPT) => {
-    setGptProfiles(prev => [...prev, newGPT]);
+  const handleAddGPT = async (newGPT) => {
+    try {
+      const addedGPT = await gptProfilesAPI.add(newGPT);
+      setGptProfiles(prev => [...prev, addedGPT]);
+    } catch (error) {
+      console.error('Failed to add GPT profile:', error);
+      alert('Failed to add GPT profile. Please try again.');
+    }
   };
 
-  const handleEditGPT = (updatedGPT) => {
-    setGptProfiles(prev => prev.map(profile => 
-      profile.id === updatedGPT.id ? updatedGPT : profile
-    ));
+  const handleEditGPT = async (updatedGPT) => {
+    try {
+      const updated = await gptProfilesAPI.update(updatedGPT.id, updatedGPT);
+      setGptProfiles(prev => prev.map(profile => 
+        profile.id === updatedGPT.id ? updated : profile
+      ));
+    } catch (error) {
+      console.error('Failed to update GPT profile:', error);
+      alert('Failed to update GPT profile. Please try again.');
+    }
   };
 
-  const handleDeleteGPT = (id) => {
-    setGptProfiles(prev => prev.filter(profile => profile.id !== id));
+  const handleDeleteGPT = async (id) => {
+    try {
+      await gptProfilesAPI.delete(id);
+      setGptProfiles(prev => prev.filter(profile => profile.id !== id));
+    } catch (error) {
+      console.error('Failed to delete GPT profile:', error);
+      alert('Failed to delete GPT profile. Please try again.');
+    }
   };
 
-  const handleAddLibraryImage = (newImage) => {
-    setLibraryImages(prev => [...prev, newImage]);
+  const handleAddLibraryImage = async (newImage) => {
+    try {
+      const addedImage = await libraryImagesAPI.add(newImage);
+      setLibraryImages(prev => [...prev, addedImage]);
+    } catch (error) {
+      console.error('Failed to add library image:', error);
+      alert('Failed to add library image. Please try again.');
+    }
   };
 
-  const handleDeleteLibraryImage = (imageId) => {
-    setLibraryImages(prev => prev.filter(image => image.id !== imageId));
+  const handleDeleteLibraryImage = async (imageId) => {
+    try {
+      await libraryImagesAPI.delete(imageId);
+      setLibraryImages(prev => prev.filter(image => image.id !== imageId));
+    } catch (error) {
+      console.error('Failed to delete library image:', error);
+      alert('Failed to delete library image. Please try again.');
+    }
   };
 
   const handleAdminLogin = () => {
